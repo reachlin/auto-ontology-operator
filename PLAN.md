@@ -1,0 +1,156 @@
+# Auto Ontology Operator — Plan
+
+**Status:** draft for review · 2026-12-09
+
+A Kubernetes operator for [NVIDIA auto-ontology](https://github.com/NVIDIA/auto-ontology)
+(via our fork [reachlin/auto-ontology](https://github.com/reachlin/auto-ontology)).
+No operator exists upstream — official deployment is a Helm chart only, which covers
+day-1 install but nothing after.
+
+## Two goals, one project
+
+1. **Product**: a k8s-native managed mode for the fork — declarative connections,
+   compilation runs, and eventually the full stack — the day-2 layer Helm can't provide.
+2. **Evidence**: Go + controller/operator authorship for the Apple ASE-Compute interview
+   gap ("expert Go with controllers or operators that other teams depend on"). A real
+   system, not a toy CRD.
+
+## CRD scope, phased
+
+| Phase | CRD | What it reconciles |
+|---|---|---|
+| 1 | `OntologyConnection` | A source database: creates/updates the connection via the backend REST API, triggers ingest, surfaces conditions + ingested table/column counts |
+| 1 | `SemanticCompilation` | A compile run: triggers, tracks Running/Succeeded/Failed, lastFailure message, suspend/retry |
+| 2 | `AutoOntology` | The full stack deployment (app + Postgres + model endpoints), upgrades, drift repair |
+| 2 | `OntologyImport` | Ossie YAML import from a ConfigMap — ties into the Ossie interchange plan |
+
+Phase 1 example:
+
+```yaml
+apiVersion: ontology.the42.dev/v1alpha1
+kind: OntologyConnection
+metadata:
+  name: wideworldimporters
+spec:
+  dsn:
+    secretRef: {name: wwi-dsn}          # never inline secrets
+  dialect: postgresql
+  tableFilter: ["sales.*", "warehouse.*"]
+status:
+  conditions:
+    - type: Ready            status: "True"   # connection created + ingest ok
+    - type: Ingested         status: "True"   # last ingest succeeded
+  ingestedTables: 51
+  ingestedColumns: 589
+  lastIngestAt: "2026-12-09T12:26:37Z"
+```
+
+## Architecture decisions
+
+- **Go + kubebuilder** (controller-runtime). Group `ontology.the42.dev`, one repo, two
+  API groups (`connections`, `compilation`), status subresource + conditions on all CRs,
+  finalizers (CR deletion → DELETE connection), events, leader election, controller-runtime
+  Prometheus metrics.
+- **Integration: REST API-first.** Controllers talk to the backend's HTTP API
+  (`POST /api/connections`, `POST /api/semantic-compilation/trigger`, status GETs) rather
+  than writing rows directly — respects their validation/RBAC and survives schema changes.
+  Auth: API token from a Secret. Direct Postgres writes as a documented fallback only.
+- **Reconcile pattern per CR**: observe (GET) → diff against spec → act (POST/PUT/DELETE)
+  → update status conditions. Standard rate-limited retries with exponential backoff.
+- **Versioning**: operator version tracks the fork's release versions independently
+  (images pin the app version they target).
+
+## Cheap Kubernetes for dev & e2e
+
+| Option | Verdict |
+|---|---|
+| **kind** (Kubernetes-in-Docker) | ✅ **Recommended.** Free, 10s startup, standard for operator dev. Works with the Docker Desktop + registry mirrors we already configured. In-cluster images via `kind load docker-image` — our locally built app images load offline, no registry needed (important on this network) |
+| k3d | ✅ Fine alternative (k3s in Docker), traefik built-in |
+| minikube | ❌ Heavier VM; unnecessary |
+| `make run` against the compose stack | ✅ **The fastest inner loop**: run the operator as a local Go process pointing at `localhost:3001` (the stack already running in Docker) — no cluster needed for controller logic; kind is for real e2e |
+
+E2E plan: kind cluster → deploy the fork via its Helm chart with our locally built
+images (`kind load docker-image` avoids both Docker Hub *and* NGC) → operator reconciles
+`OntologyConnection` → assert conditions + rows in the backend.
+
+## Confirmed decisions
+
+- **Repo**: public (`auto-ontology-operator`), standalone Go module — not in the fork
+- **Integration**: API-first (controllers talk to the backend REST API; Secret-held API token)
+- **Domain**: `ontology.the42.dev` (pending your confirmation)
+- **References cloned** under `~/dev/private/tmp/` for conventions:
+  [cloudnative-pg](https://github.com/cloudnative-pg/cloudnative-pg),
+  [external-dns](https://github.com/kubernetes-sigs/external-dns),
+  [cert-manager](https://github.com/cert-manager/cert-manager),
+  [mongodb-kubernetes-operator](https://github.com/mongodb/mongodb-kubernetes-operator)
+
+## CI & testing workflow (GitHub Actions)
+
+**Yes — Kubernetes runs fine in GitHub Actions.** Docker is available on ubuntu
+runners, and `kind` is the standard tool (both CNPG and the MongoDB operator run
+their e2e on kind in CI). Two-layer strategy, matching CNPG's pattern:
+
+| Job | What | How |
+|---|---|---|
+| **lint** | golangci-lint, go vet, govulncheck | `golangci-lint-action`, `actions/setup-go` with `go-version-file` |
+| **unit (UT)** | controller tests without a cluster | `envtest` (kube-apiserver + etcd binaries via `kubernetes-sigs/setup-envtest`), matrix over supported k8s versions via `ENVTEST_K8S_VERSION`, coverage to step summary |
+| **install + smoke (e2e)** | real cluster, real operator | `helm/kind-action` (or raw kind binary, as mongodb-operator does) → `make deploy` (CRDs + RBAC + manager) → apply sample CRs → `kubectl wait` for Ready conditions → assert via `kubectl get -o json` or Go e2e tests |
+| **release** | container image + manifests | `goreleaser`/ko or docker build → ghcr; git tags |
+
+Action-pinning hygiene (CNPG convention): pin third-party actions to full commit
+SHAs with renovate keeping them fresh; pin kind/kubectl versions explicitly.
+
+Smoke-test content (phase 1): apply an `OntologyConnection` pointing at a Postgres
+run inside the kind cluster (or the sample WWI seed), assert `Ready`/`Ingested`
+conditions flip to `True` and `ingestedTables` > 0; apply `SemanticCompilation`,
+assert the operator's reconcile behavior (trigger accepted, conditions reflect the
+backend's actual state — including graceful failure capture).
+
+**Registry mirrors: CI-local only, not needed on GitHub.** The daemon.json mirrors
+configured on the dev machine exist because Docker Hub is unreachable from this
+network; GitHub's ubuntu runners reach Docker Hub directly — the workflow must not
+assume mirrors. Our own images use `kind load docker-image` (offline, no registry
+call at all); only base images (kindest/node, postgres) pull from the hub.
+
+**LLM keys: not needed for PR CI.** Catalog ingest (schema + profiling) is pure SQL —
+no model calls, and it degrades gracefully without an embedding key (rows marked for
+retry). Semantic compilation does need models, but the smoke test's job is to verify
+the *operator* (trigger → status conditions → failure surfacing), not ontology
+quality — so PR CI runs **without any model key** and asserts operator behavior.
+Full-model e2e is a `workflow_dispatch` job using GitHub repo secrets
+(`DEEPSEEK_API_KEY`, `MAAS_API_KEY`) for on-demand runs.
+
+Key ownership boundary (important for a public project): the **operator itself never
+holds model keys** — it holds only a backend API token from a Secret. Model keys live
+in the auto-ontology deployment's env (Helm values), entirely outside the operator.
+
+## Conventions adopted from the reference operators
+
+- **kubebuilder layout** (`PROJECT` file, `api/`, `internal/controller/`, `config/`,
+  `test/e2e/`) — domain, multi-group resources, CRD v1, namespaced resources
+- **Makefile**: standard kubebuilder targets (`manifests`, `generate`, `test`,
+  `run`, `install`) + `install-crd`, `deploy`; `test` = fmt + vet + manifests + envtest
+- **Status discipline**: conditions on every CR, status subresource, finalizers for
+  external-resource cleanup (CR delete → DELETE connection), events on transitions
+- **CI**: envtest k8s matrix for UT, kind for e2e, pinned action SHAs, golangci-lint,
+  govulncheck, license/supply-chain checks (scorecards) once public
+- **Versioning**: semver tags; operator release notes pin the app version it targets
+
+## Milestones (roughly your 3–4 week estimate)
+
+- **M0** (day 1–2): repo, kubebuilder init, CI green (lint + envtest)
+- **M1** (week 1): `OntologyConnection` CRD + controller + envtest suite
+- **M2** (week 1–2): `SemanticCompilation` CRD + controller
+- **M3** (week 2–3): kind e2e against the real stack
+- **M4** (week 3–4): docs, examples, metrics, release + interview narrative
+  ("shipped and owned an operator that teams use")
+
+## Open questions (need your call)
+
+1. ~~Group/domain~~ `ontology.the42.dev` — confirmed as default, awaiting your OK
+2. ~~API-first vs direct Postgres~~ **API-first, confirmed**
+3. ~~Repo visibility~~ **public, confirmed**
+4. Phase 2 `AutoOntology` (full-stack deployment): wrap the Helm chart via the Helm SDK,
+   or manage raw manifests? (Later decision, flagged now.)
+5. Smoke tests: catalog-only assertions in PR CI with LLM steps skipped (my default), or
+   real model calls behind a `workflow_dispatch` trigger — agree?

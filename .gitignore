@@ -1,0 +1,14 @@
+# Go
+bin/
+*.exe
+*.test
+*.out
+coverage.*
+
+# kubebuilder artifacts
+dist/
+hack/
+
+# local
+.env
+.kube/
