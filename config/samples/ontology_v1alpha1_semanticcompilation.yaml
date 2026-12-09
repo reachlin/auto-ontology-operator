@@ -1,0 +1,8 @@
+apiVersion: ontology.the42.dev/v1alpha1
+kind: SemanticCompilation
+metadata:
+  labels:
+    app.kubernetes.io/name: auto-ontology-operator
+  name: compile-wwi
+spec:
+  databaseName: wwi

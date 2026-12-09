@@ -1,0 +1,216 @@
+/*
+Copyright 2026.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+// Package backend is a minimal HTTP client for the auto-ontology backend REST
+// API (the subset the operator reconciles against).
+package backend
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// Client talks to the auto-ontology backend.
+type Client struct {
+	BaseURL string
+	Token   string
+	HTTP    *http.Client
+}
+
+// New builds a Client. token may be empty for direct backend access.
+func New(baseURL, token string) *Client {
+	return &Client{
+		BaseURL: strings.TrimRight(baseURL, "/"),
+		Token:   token,
+		HTTP:    &http.Client{Timeout: 60 * time.Second},
+	}
+}
+
+// ConnectionRequest is the payload the backend accepts for POST /api/connections.
+type ConnectionRequest struct {
+	Database         string
+	Type             string
+	ConnectionString string
+	TableAllow       []string
+	TableDeny        []string
+}
+
+// Connection is the credential-free representation the backend returns.
+type Connection struct {
+	DatabaseName string         `json:"database_name"`
+	Connection   map[string]any `json:"connection"`
+}
+
+// Database is one row of GET /api/datasources/dbs.
+type Database struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	NumOfSchemas int    `json:"num_of_schemas"`
+	Pulled       string `json:"pulled"`
+}
+
+// CompilationStatus is the response of GET /api/semantic-compilation/status.
+type CompilationStatus struct {
+	Calculated    bool   `json:"calculated"`
+	Running       bool   `json:"running"`
+	LastSuccessAt string `json:"last_success_at"`
+	LastFailureAt string `json:"last_failure_at"`
+}
+
+// ListConnections returns every configured connection (credential-free).
+func (c *Client) ListConnections() ([]Connection, error) {
+	var resp struct {
+		Data []Connection `json:"data"`
+	}
+	if err := c.do(http.MethodGet, "/api/connections", nil, &resp); err != nil {
+		return nil, err
+	}
+	return resp.Data, nil
+}
+
+// CreateConnection registers a database connection with the backend.
+func (c *Client) CreateConnection(req ConnectionRequest) error {
+	conn := map[string]any{
+		"database":          req.Database,
+		"type":              req.Type,
+		"connection_string": req.ConnectionString,
+	}
+	if len(req.TableAllow) > 0 {
+		conn["table_allow"] = req.TableAllow
+	}
+	if len(req.TableDeny) > 0 {
+		conn["table_deny"] = req.TableDeny
+	}
+	body := map[string]any{"connection": conn}
+	return c.do(http.MethodPost, "/api/connections", body, nil)
+}
+
+// DeleteConnection removes a connection; a missing connection is not an error.
+func (c *Client) DeleteConnection(name string) error {
+	err := c.do(http.MethodDelete, "/api/connections/"+name, nil, nil)
+	if err != nil && !IsNotFound(err) {
+		return err
+	}
+	return nil
+}
+
+// TriggerCompilation asks the ingestion service to run semantic compilation.
+func (c *Client) TriggerCompilation() error {
+	return c.do(http.MethodPost, "/api/semantic-compilation/trigger", nil, nil)
+}
+
+// GetCompilationStatus reports the current compilation state.
+func (c *Client) GetCompilationStatus() (CompilationStatus, error) {
+	var status CompilationStatus
+	if err := c.do(http.MethodGet, "/api/semantic-compilation/status", nil, &status); err != nil {
+		return CompilationStatus{}, err
+	}
+	return status, nil
+}
+
+// ListDatabases returns the ingested databases.
+func (c *Client) ListDatabases() ([]Database, error) {
+	var resp struct {
+		Data []Database `json:"data"`
+	}
+	if err := c.do(http.MethodGet, "/api/datasources/dbs", nil, &resp); err != nil {
+		return nil, err
+	}
+	return resp.Data, nil
+}
+
+// CountTables sums tables across a database's schemas (schemas -> tables).
+func (c *Client) CountTables(dbID string) (int, error) {
+	var schemas struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := c.do(http.MethodGet, "/api/schemas/"+dbID, nil, &schemas); err != nil {
+		return 0, err
+	}
+	total := 0
+	for _, s := range schemas.Data {
+		var tables struct {
+			Count int `json:"count"`
+		}
+		if err := c.do(http.MethodGet, "/api/tables/"+s.ID, nil, &tables); err != nil {
+			return 0, err
+		}
+		total += tables.Count
+	}
+	return total, nil
+}
+
+// APIError is a non-2xx response from the backend.
+type APIError struct {
+	Method string
+	Path   string
+	Status int
+	Body   string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("backend %s %s: %d %s", e.Method, e.Path, e.Status, e.Body)
+}
+
+// IsNotFound reports whether err is a 404 APIError.
+func IsNotFound(err error) bool {
+	apiErr, ok := err.(*APIError)
+	return ok && apiErr.Status == http.StatusNotFound
+}
+
+func (c *Client) do(method, path string, body any, out any) error {
+	var reader io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return fmt.Errorf("marshal request: %w", err)
+		}
+		reader = bytes.NewReader(data)
+	}
+	req, err := http.NewRequest(method, c.BaseURL+path, reader)
+	if err != nil {
+		return fmt.Errorf("build request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return fmt.Errorf("call backend: %w", err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return fmt.Errorf("read response: %w", err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return &APIError{Method: method, Path: path, Status: resp.StatusCode, Body: string(data)}
+	}
+	if out != nil && len(data) > 0 {
+		if err := json.Unmarshal(data, out); err != nil {
+			return fmt.Errorf("decode response: %w", err)
+		}
+	}
+	return nil
+}

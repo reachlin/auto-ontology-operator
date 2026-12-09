@@ -1,0 +1,50 @@
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: manager-role
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - events.k8s.io
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+- apiGroups:
+  - ontology.the42.dev
+  resources:
+  - ontologyconnections
+  - semanticcompilations
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - ontology.the42.dev
+  resources:
+  - ontologyconnections/finalizers
+  - semanticcompilations/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - ontology.the42.dev
+  resources:
+  - ontologyconnections/status
+  - semanticcompilations/status
+  verbs:
+  - get
+  - patch
+  - update

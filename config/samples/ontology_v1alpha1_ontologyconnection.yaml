@@ -1,0 +1,14 @@
+apiVersion: ontology.the42.dev/v1alpha1
+kind: OntologyConnection
+metadata:
+  labels:
+    app.kubernetes.io/name: auto-ontology-operator
+  name: wwi
+spec:
+  dialect: postgresql
+  connectionStringSecretRef:
+    name: wwi-connection-string
+    key: connection-string
+  tableAllow:
+    - "sales.*"
+    - "warehouse.*"
