@@ -94,6 +94,56 @@ images (`kind load docker-image` avoids both Docker Hub *and* NGC) → operator 
   [cert-manager](https://github.com/cert-manager/cert-manager),
   [mongodb-kubernetes-operator](https://github.com/mongodb/mongodb-kubernetes-operator)
 
+## Phase 2 — detailed design (2026-12-10)
+
+### `AutoOntology` CR (full-stack deployment)
+
+Declares the whole stack: `spec.version` pins the fork release (chart + image
+defaults), `spec.image` overrides per environment (defaults to our fork images
+on ghcr), `spec.postgres` storage, `spec.modelEndpoints` per-role triplets with
+SecretRefs, `spec.ingress`, and a `spec.values` passthrough escape hatch into
+the chart. Status: conditions Deployed/Healthy/Upgrading + chartVersion.
+
+Reconcile: Helm SDK as a library (`helm.sh/helm/v3` action+loader); desired =
+{chartVersion, values} → Install/Upgrade → watch owned Deployments' Available
+condition → status. Helm release Secrets give history/rollback for free
+(`spec.version` revert = converge back). CR delete → helm Uninstall (keep-data
+option for Postgres PVCs). RBAC: cluster-scoped rights to create Deployments/
+Services/StatefulSets/Ingresses in target namespaces.
+
+**Open decision 1 — chart sourcing**: embed the fork's chart in the operator
+binary (`go:embed`, deterministic, offline/China-proof) first; `spec.chartRef`
+(OCI) later. **Open decision 2 — credentials**: reference-only Secrets first;
+operator-generated passwords later. **Open decision 3 — registry**: ghcr
+first, `spec.image` overrides as the escape hatch (Aliyun ACR for China
+customers later).
+
+### `OntologyImport` CR (Ossie YAML import)
+
+`spec.source.configMapRef` (keys: semantic_model.yaml / ontology.yaml /
+mapping.yaml), `spec.target.instanceRef`, `spec.replace`. Reconcile: hash the
+ConfigMap → on change POST /api/model/import → mirror the backend's typed 409
+conflict envelope into status + events (never auto-resolve).
+
+### Cross-cutting
+
+1. Fork images published to ghcr (P1 — this is the fork-CI work, not the
+   operator repo)
+2. instanceRef linkage: OntologyConnection/SemanticCompilation gain
+   `spec.instanceRef` → per-instance backend URL; owner refs for cascade
+3. Operator distribution: own helm chart + dist/install.yaml, image to ghcr
+4. Observability: reconcile metrics, release_state gauge, ServiceMonitor
+5. Docs: per-CR examples, upgrade guide, China-deployment notes
+
+### Phase 2 milestones
+
+| # | What | Validate with |
+|---|---|---|
+| P1 | Fork images → ghcr (fork CI) | pull + run in kind |
+| P2 | `AutoOntology` CR + embedded Helm SDK | kind CI: real stack in-cluster, catalog-only assertions, Healthy condition |
+| P3 | `OntologyImport` CR + conflict surfacing | kind CI with sample Ossie ConfigMap |
+| P4 | instanceRef linkage + operator helm chart + docs | multi-instance e2e |
+
 ## CI & testing workflow (GitHub Actions)
 
 **Yes — Kubernetes runs fine in GitHub Actions.** Docker is available on ubuntu
