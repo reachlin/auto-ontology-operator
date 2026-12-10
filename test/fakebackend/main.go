@@ -53,14 +53,9 @@ type server struct {
 func main() {
 	s := &server{
 		connections: map[string]bool{},
-		databases: []map[string]any{
-			{
-				"id":             "db-fake-1",
-				"name":           "wwi",
-				"num_of_schemas": 2,
-				"pulled":         time.Now().UTC().Format(time.RFC3339),
-			},
-		},
+		// Starts empty: database rows appear when the operator POSTs a
+		// connection, so the smoke test observes the full
+		// create -> ingest -> Ready loop.
 	}
 	http.HandleFunc("/", s.route)
 	log.Println("fakebackend listening on :8000")
@@ -127,7 +122,11 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 		write(w, http.StatusOK, map[string]any{"data": s.databases, "count": len(s.databases)})
 
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/api/schemas/"):
-		write(w, http.StatusOK, map[string]any{"data": []map[string]any{{"id": "schema-a"}, {"id": "schema-b"}}})
+		// Mirrors the real backend: schemas[] with tables_count per schema.
+		write(w, http.StatusOK, map[string]any{"schemas": []map[string]any{
+			{"id": "schema-a", "schema_name": "sales", "tables_count": 51},
+			{"id": "schema-b", "schema_name": "warehouse", "tables_count": 51},
+		}})
 
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/api/tables/"):
 		write(w, http.StatusOK, map[string]any{"count": 51, "data": nil})
