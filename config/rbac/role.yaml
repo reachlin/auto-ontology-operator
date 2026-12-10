@@ -7,10 +7,44 @@ rules:
 - apiGroups:
   - ""
   resources:
+  - configmaps
+  - persistentvolumeclaims
+  - pods
   - secrets
+  - serviceaccounts
+  - services
   verbs:
+  - create
+  - delete
   - get
   - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  - statefulsets
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - batch
+  resources:
+  - jobs
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
   - watch
 - apiGroups:
   - events.k8s.io
@@ -20,8 +54,21 @@ rules:
   - create
   - patch
 - apiGroups:
+  - networking.k8s.io
+  resources:
+  - ingresses
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
   - ontology.the42.dev
   resources:
+  - autoontologies
   - ontologyconnections
   - semanticcompilations
   verbs:
@@ -35,6 +82,7 @@ rules:
 - apiGroups:
   - ontology.the42.dev
   resources:
+  - autoontologies/finalizers
   - ontologyconnections/finalizers
   - semanticcompilations/finalizers
   verbs:
@@ -42,9 +90,23 @@ rules:
 - apiGroups:
   - ontology.the42.dev
   resources:
+  - autoontologies/status
   - ontologyconnections/status
   - semanticcompilations/status
   verbs:
   - get
   - patch
   - update
+- apiGroups:
+  - rbac.authorization.k8s.io
+  resources:
+  - rolebindings
+  - roles
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch

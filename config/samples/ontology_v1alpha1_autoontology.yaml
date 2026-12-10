@@ -1,0 +1,23 @@
+apiVersion: ontology.the42.dev/v1alpha1
+kind: AutoOntology
+metadata:
+  labels:
+    app.kubernetes.io/name: auto-ontology-operator
+  name: ontology-sample
+spec:
+  version: dev
+  credentials:
+    secretRef:
+      name: ontology-creds
+  postgres:
+    storage: 5Gi
+  modelEndpoints:
+    default:
+      endpoint: https://api.deepseek.com/v1
+      model: deepseek-chat
+      secretRef:
+        name: ontology-creds
+        key: model-key
+    embed:
+      endpoint: https://maas.qianwenaiapi.com/compatible-mode/v1
+      model: text-embedding-v3

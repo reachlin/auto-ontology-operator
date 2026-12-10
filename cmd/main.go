@@ -38,6 +38,7 @@ import (
 	ontologyv1alpha1 "github.com/reachlin/auto-ontology-operator/api/v1alpha1"
 	"github.com/reachlin/auto-ontology-operator/internal/backend"
 	"github.com/reachlin/auto-ontology-operator/internal/controller"
+	helmclient "github.com/reachlin/auto-ontology-operator/internal/helm"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -194,6 +195,14 @@ func main() {
 		os.Exit(1)
 	}
 
+	// The helm client for the AutoOntology controller, bound to the same
+	// cluster the manager runs against.
+	helmClient, err := helmclient.New(ctrl.GetConfigOrDie())
+	if err != nil {
+		setupLog.Error(err, "Failed to create helm client")
+		os.Exit(1)
+	}
+
 	if err := (&controller.OntologyConnectionReconciler{
 		Client:  mgr.GetClient(),
 		Scheme:  mgr.GetScheme(),
@@ -208,6 +217,14 @@ func main() {
 		Backend: backendClient,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "semanticcompilation")
+		os.Exit(1)
+	}
+	if err := (&controller.AutoOntologyReconciler{
+		Client: mgr.GetClient(),
+		Scheme: mgr.GetScheme(),
+		Helm:   helmClient,
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "Failed to create controller", "controller", "autoontology")
 		os.Exit(1)
 	}
 	// +kubebuilder:scaffold:builder
