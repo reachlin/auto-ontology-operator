@@ -100,3 +100,70 @@ jobs:
         run: |
           kill "$(cat /tmp/operator.pid)" 2>/dev/null || true
           kill "$(cat /tmp/fakebackend.pid)" 2>/dev/null || true
+
+  # Deploys the REAL auto-ontology stack into kind from the AutoOntology CR:
+  # the operator installs the embedded chart, pods pull the public ghcr
+  # images, and the CR flips Deployed+Healthy. No model keys are needed —
+  # the stack only needs them for ontology compilation, which this job does
+  # not exercise.
+  e2e-stack:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+
+      - name: Install CRDs
+        run: make install
+
+      - name: Run operator
+        env:
+          BACKEND_URL: http://localhost:8000
+        run: |
+          go run ./cmd/main.go --metrics-bind-address=0 --health-probe-bind-address=:8081 \
+            > /tmp/operator.log 2>&1 &
+          echo $! > /tmp/operator.pid
+
+      - name: Apply AutoOntology sample
+        run: |
+          kubectl apply -f config/samples/secret-ontology-creds.yaml
+          kubectl apply -f config/samples/ontology_v1alpha1_autoontology.yaml
+
+      - name: Wait for Deployed condition
+        run: |
+          for i in $(seq 1 60); do
+            status=$(kubectl get autoontology ontology-sample \
+              -o jsonpath='{.status.conditions[?(@.type=="Deployed")].status}' 2>/dev/null || true)
+            [ "$status" = "True" ] && break
+            sleep 10
+          done
+          test "$status" = "True"
+
+      - name: Wait for Healthy condition
+        run: |
+          for i in $(seq 1 60); do
+            status=$(kubectl get autoontology ontology-sample \
+              -o jsonpath='{.status.conditions[?(@.type=="Healthy")].status}' 2>/dev/null || true)
+            [ "$status" = "True" ] && break
+            sleep 10
+          done
+          kubectl get autoontology ontology-sample -o wide
+          kubectl get pods
+          test "$status" = "True"
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          echo "=== operator ==="; cat /tmp/operator.log
+          echo "=== CR ==="; kubectl get autoontology ontology-sample -o yaml || true
+          echo "=== pods ==="; kubectl describe pods | tail -60 || true
+
+      - name: Cleanup
+        if: always()
+        run: kill "$(cat /tmp/operator.pid)" 2>/dev/null || true
