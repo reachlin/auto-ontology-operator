@@ -181,6 +181,13 @@ Testing: unit tests with the fake backend extended to serve `/api/model/import`
 sample Ossie ConfigMap against the fake backend, assert `Imported=True` and
 the hash recorded; conflict path asserted with a pre-seeded conflict response.
 
+Companion track (backend-native, backlogged as fork issue
+[reachlin/auto-ontology#4](https://github.com/reachlin/auto-ontology/issues/4)):
+**watched Ossie sources** — the fork polls a URL for an Ossie document and
+re-imports on hash change, serving non-k8s deployments. Same import+conflict
+core as this CR, different delivery. Whether to propose it upstream to NVIDIA
+is an open call — dogfood it in the fork first.
+
 ### Cross-cutting
 
 1. Fork images published to ghcr (P1 — this is the fork-CI work, not the
