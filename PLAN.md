@@ -77,7 +77,17 @@ images (`kind load docker-image` avoids both Docker Hub *and* NGC) → operator 
 
 - **Repo**: public (`auto-ontology-operator`), standalone Go module — not in the fork
 - **Integration**: API-first (controllers talk to the backend REST API; Secret-held API token)
-- **Domain**: `ontology.the42.dev` (pending your confirmation)
+- **Domain**: `ontology.the42.dev`
+- **Namespaces**: the operator runs in its own namespace
+  (`auto-ontology-operator-system`, kubebuilder default); each stack instance gets
+  its own namespace (`auto-ontology`, or per-instance). Rationale: RBAC blast
+  radius, one-operator-many-instances (multi-tenant story), upgrade
+  independence, and the convention of cloudnative-pg/cert-manager/external-dns.
+  Consequences: (a) per-instance backend addressing — the `AutoOntology` CR
+  carries `spec.backendService`, and `OntologyConnection`/`SemanticCompilation`
+  CRs link to their instance via owner refs/labels (the single `BACKEND_URL`
+  env stays for the one-stack MVP); (b) the operator's ClusterRole grants only
+  `get/list/watch` on Secrets across namespaces.
 - **References cloned** under `~/dev/private/tmp/` for conventions:
   [cloudnative-pg](https://github.com/cloudnative-pg/cloudnative-pg),
   [external-dns](https://github.com/kubernetes-sigs/external-dns),
