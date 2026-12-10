@@ -55,10 +55,10 @@ func main() {
 		connections: map[string]bool{},
 		databases: []map[string]any{
 			{
-				"id":            "db-fake-1",
-				"name":          "wwi",
+				"id":             "db-fake-1",
+				"name":           "wwi",
 				"num_of_schemas": 2,
-				"pulled":        time.Now().UTC().Format(time.RFC3339),
+				"pulled":         time.Now().UTC().Format(time.RFC3339),
 			},
 		},
 	}
@@ -95,10 +95,10 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 		s.created = append(s.created, name)
 		// "Ingest" the connection so the operator sees catalog rows.
 		s.databases = append(s.databases, map[string]any{
-			"id":            "db-" + name,
-			"name":          name,
+			"id":             "db-" + name,
+			"name":           name,
 			"num_of_schemas": 2,
-			"pulled":        time.Now().UTC().Format(time.RFC3339),
+			"pulled":         time.Now().UTC().Format(time.RFC3339),
 		})
 		write(w, http.StatusCreated, map[string]any{"data": map[string]any{"database_name": name}})
 

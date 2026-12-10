@@ -2,4 +2,5 @@
 resources:
 - ontology_v1alpha1_ontologyconnection.yaml
 - ontology_v1alpha1_semanticcompilation.yaml
+- secret-connection-string.yaml
 # +kubebuilder:scaffold:manifestskustomizesamples

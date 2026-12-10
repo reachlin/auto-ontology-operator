@@ -3,11 +3,11 @@ kind: OntologyConnection
 metadata:
   labels:
     app.kubernetes.io/name: auto-ontology-operator
-  name: wwi
+  name: wideworldimporters
 spec:
   dialect: postgresql
   connectionStringSecretRef:
-    name: wwi-connection-string
+    name: wideworldimporters-connection-string
     key: connection-string
   tableAllow:
     - "sales.*"

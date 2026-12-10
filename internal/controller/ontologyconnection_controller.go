@@ -114,7 +114,24 @@ func (r *OntologyConnectionReconciler) Reconcile(ctx context.Context, req ctrl.R
 		return r.setFailed(ctx, &cr, "SecretUnavailable", fmt.Sprintf("Could not read connection string: %v", err))
 	}
 
-	if err := r.ensureConnection(ctx, &cr, dsn); err != nil {
+	// The backend API takes structured connection fields, not a DSN; parse
+	// the Secret's DSN into that shape before creating the connection.
+	// The backend uses the database name as the catalog identity, so the CR
+	// name must equal the DSN's database path — anything else would create
+	// two identities for one database.
+	connReq, err := backend.ParsePostgresDSN(dsn)
+	if err != nil {
+		return r.setFailed(ctx, &cr, "SecretInvalid", fmt.Sprintf("Could not parse connection string: %v", err))
+	}
+	if connReq.Database != cr.Name {
+		return r.setFailed(ctx, &cr, "SecretInvalid",
+			fmt.Sprintf("DSN database %q does not match resource name %q; rename the resource to the database name", connReq.Database, cr.Name))
+	}
+	connReq.Database = cr.Name
+	connReq.TableAllow = cr.Spec.TableAllow
+	connReq.TableDeny = cr.Spec.TableDeny
+
+	if err := r.ensureConnection(ctx, &cr, connReq); err != nil {
 		return r.setFailed(ctx, &cr, "ConnectionCreateFailed", fmt.Sprintf("Could not create backend connection: %v", err))
 	}
 
@@ -164,11 +181,12 @@ func (r *OntologyConnectionReconciler) connectionString(ctx context.Context, cr 
 }
 
 // ensureConnection creates the backend connection when it is missing. The
-// DSN is passed to the backend but never logged — the backend's own responses
-// echo it, so log statements in this function carry names and dialects only.
+// request carries connection credentials but they are never logged — the
+// backend's own responses echo them, so log statements in this function carry
+// names and dialects only.
 // (Deep-diffing an existing connection's payload is a later phase: for now
 // presence is the reconciled state.)
-func (r *OntologyConnectionReconciler) ensureConnection(ctx context.Context, cr *ontologyv1alpha1.OntologyConnection, dsn string) error {
+func (r *OntologyConnectionReconciler) ensureConnection(ctx context.Context, cr *ontologyv1alpha1.OntologyConnection, req backend.ConnectionRequest) error {
 	log := logf.FromContext(ctx)
 	connections, err := r.Backend.ListConnections()
 	if err != nil {
@@ -179,13 +197,7 @@ func (r *OntologyConnectionReconciler) ensureConnection(ctx context.Context, cr 
 			return nil
 		}
 	}
-	if err := r.Backend.CreateConnection(backend.ConnectionRequest{
-		Database:         cr.Name,
-		Type:             cr.Spec.Dialect,
-		ConnectionString: dsn,
-		TableAllow:       cr.Spec.TableAllow,
-		TableDeny:        cr.Spec.TableDeny,
-	}); err != nil {
+	if err := r.Backend.CreateConnection(req); err != nil {
 		return err
 	}
 	log.Info("Created backend connection", "database", cr.Name, "dialect", cr.Spec.Dialect)

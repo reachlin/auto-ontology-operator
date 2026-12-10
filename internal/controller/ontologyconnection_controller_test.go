@@ -48,10 +48,10 @@ type fakeBackend struct {
 	compRunning bool
 	compStatus  backend.CompilationStatus
 
-	createCalls   int
-	deleteCalls   []string
-	triggerCalls  int
-	statusCalls   int
+	createCalls    int
+	deleteCalls    []string
+	triggerCalls   int
+	statusCalls    int
 	databasesCalls int
 }
 
@@ -94,7 +94,11 @@ func newFakeBackend() (*fakeBackend, *httptest.Server) {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/tables/"):
 			writeJSON(w, http.StatusOK, map[string]any{"count": 51})
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/schemas/"):
-			writeJSON(w, http.StatusOK, map[string]any{"data": []map[string]any{{"id": "s1"}, {"id": "s2"}}})
+			// The real backend returns schemas with tables_count per schema.
+			writeJSON(w, http.StatusOK, map[string]any{"schemas": []map[string]any{
+				{"id": "s1", "tables_count": 51},
+				{"id": "s2", "tables_count": 51},
+			}})
 		default:
 			writeJSON(w, http.StatusNotFound, map[string]any{"detail": "Not Found"})
 		}
@@ -132,7 +136,7 @@ func connectionCR() *ontologyv1alpha1.OntologyConnection {
 	return &ontologyv1alpha1.OntologyConnection{
 		ObjectMeta: metav1.ObjectMeta{Name: "wwi", Namespace: "default"},
 		Spec: ontologyv1alpha1.OntologyConnectionSpec{
-			Dialect: "postgresql",
+			Dialect:                   "postgresql",
 			ConnectionStringSecretRef: ontologyv1alpha1.SecretKeyRef{Name: "wwi-dsn"},
 		},
 	}

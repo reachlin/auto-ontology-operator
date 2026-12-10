@@ -3,6 +3,6 @@ kind: SemanticCompilation
 metadata:
   labels:
     app.kubernetes.io/name: auto-ontology-operator
-  name: compile-wwi
+  name: compile-wideworldimporters
 spec:
-  databaseName: wwi
+  databaseName: wideworldimporters

@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -45,12 +46,43 @@ func New(baseURL, token string) *Client {
 }
 
 // ConnectionRequest is the payload the backend accepts for POST /api/connections.
+// The backend stores structured fields (its UI-form shape) and builds the
+// connector DSN itself, so never send a prebuilt connection_string.
 type ConnectionRequest struct {
-	Database         string
-	Type             string
-	ConnectionString string
-	TableAllow       []string
-	TableDeny        []string
+	Database   string
+	Type       string
+	Host       string
+	Port       string
+	User       string
+	Password   string
+	TableAllow []string
+	TableDeny  []string
+}
+
+// ParsePostgresDSN converts a postgresql://user:password@host:port/database
+// connection string (the shape users put in Secrets) into the structured
+// ConnectionRequest the backend API expects. Password and user may be empty
+// only when the backend tolerates them (it does not for postgres, but this
+// function stays shape-agnostic).
+func ParsePostgresDSN(dsn string) (ConnectionRequest, error) {
+	u, err := url.Parse(dsn)
+	if err != nil {
+		return ConnectionRequest{}, fmt.Errorf("parse dsn: %w", err)
+	}
+	if u.Scheme != "postgresql" && u.Scheme != "postgres" {
+		return ConnectionRequest{}, fmt.Errorf("unsupported dsn scheme %q", u.Scheme)
+	}
+	req := ConnectionRequest{
+		Type:     "postgresql",
+		Database: strings.TrimPrefix(u.Path, "/"),
+		Host:     u.Hostname(),
+		Port:     u.Port(),
+	}
+	if u.User != nil {
+		req.User = u.User.Username()
+		req.Password, _ = u.User.Password()
+	}
+	return req, nil
 }
 
 // Connection is the credential-free representation the backend returns.
@@ -89,9 +121,14 @@ func (c *Client) ListConnections() ([]Connection, error) {
 // CreateConnection registers a database connection with the backend.
 func (c *Client) CreateConnection(req ConnectionRequest) error {
 	conn := map[string]any{
-		"database":          req.Database,
-		"type":              req.Type,
-		"connection_string": req.ConnectionString,
+		"database": req.Database,
+		"type":     req.Type,
+		"host":     req.Host,
+		"user":     req.User,
+		"password": req.Password,
+	}
+	if req.Port != "" {
+		conn["port"] = req.Port
 	}
 	if len(req.TableAllow) > 0 {
 		conn["table_allow"] = req.TableAllow
@@ -137,25 +174,21 @@ func (c *Client) ListDatabases() ([]Database, error) {
 	return resp.Data, nil
 }
 
-// CountTables sums tables across a database's schemas (schemas -> tables).
+// CountTables sums per-schema table counts for a database. The backend's
+// schemas endpoint already carries tables_count per schema, so this is a
+// single hop.
 func (c *Client) CountTables(dbID string) (int, error) {
 	var schemas struct {
-		Data []struct {
-			ID string `json:"id"`
-		} `json:"data"`
+		Schemas []struct {
+			TablesCount int `json:"tables_count"`
+		} `json:"schemas"`
 	}
 	if err := c.do(http.MethodGet, "/api/schemas/"+dbID, nil, &schemas); err != nil {
 		return 0, err
 	}
 	total := 0
-	for _, s := range schemas.Data {
-		var tables struct {
-			Count int `json:"count"`
-		}
-		if err := c.do(http.MethodGet, "/api/tables/"+s.ID, nil, &tables); err != nil {
-			return 0, err
-		}
-		total += tables.Count
+	for _, s := range schemas.Schemas {
+		total += s.TablesCount
 	}
 	return total, nil
 }
