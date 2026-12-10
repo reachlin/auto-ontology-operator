@@ -118,12 +118,68 @@ operator-generated passwords later. **Open decision 3 — registry**: ghcr
 first, `spec.image` overrides as the escape hatch (Aliyun ACR for China
 customers later).
 
-### `OntologyImport` CR (Ossie YAML import)
+### `OntologyImport` CR (Ossie YAML import) — draft spec
 
-`spec.source.configMapRef` (keys: semantic_model.yaml / ontology.yaml /
-mapping.yaml), `spec.target.instanceRef`, `spec.replace`. Reconcile: hash the
-ConfigMap → on change POST /api/model/import → mirror the backend's typed 409
-conflict envelope into status + events (never auto-resolve).
+Purpose: make ontology content declarative and portable — definitions live in
+git as Ossie YAML, are delivered as ConfigMaps, and the operator reconciles
+them into a running instance. Three use cases: **GitOps for ontologies**
+(PR-reviewed changes, rollback = revert), **portability** (same definition
+grounds dbt / Snowflake Semantic Views / auto-ontology via Ossie), and
+**promotion pipelines** (dev → export Ossie → git → staging CR → prod CR).
+
+```yaml
+apiVersion: ontology.the42.dev/v1alpha1
+kind: OntologyImport
+metadata:
+  name: finance-terms
+spec:
+  source:
+    configMapRef: {name: finance-ossie-model}   # keys: semantic_model.yaml,
+                                                # ontology.yaml, mapping.yaml
+  target:
+    instanceRef: {name: ontology-prod}          # which AutoOntology instance
+  replace: false                                # false = merge (conflicts
+                                                # surface), true = replace
+status:
+  conditions:
+    - type: Imported    # True once the backend accepted the document
+    - type: Synced      # True while lastAppliedHash == source hash
+  lastAppliedHash: "sha256:…"    # ConfigMap change detection + drift signal
+  lastImportAt: "…"
+  conflicts:            # mirrored from the backend's typed 409 envelope
+    - kind: imported_id_conflict
+      path: semantic_layer/terms/0
+      message: "…"
+      existingIds: ["…"]
+```
+
+Reconcile semantics:
+
+1. Resolve `target.instanceRef` → the instance's backend URL (per-instance
+   addressing, see P4; before P4 the single `BACKEND_URL` env applies).
+2. Hash the ConfigMap's three Ossie files. If equal to `lastAppliedHash` and
+   `Imported=True`, nothing to do (slow requeue).
+3. On change: POST `/api/model/import` with the Ossie payload (the backend
+   auto-detects the format) and the `replace` flag.
+4. Success → `Imported=True`, `Synced=True`, record hash + time.
+5. Backend 409 (typed conflict envelope: `imported_id_conflict`,
+   `natural_name_conflict`, `identity_path_mismatch`, …) → `Imported=False`
+   with the conflict list mirrored into `status.conflicts` + a Warning event.
+   **The operator never auto-resolves conflicts** — a human reads the
+   envelope, fixes the document, and bumps the ConfigMap.
+6. ConfigMap deleted or keys missing → `Synced=False` with a clear reason;
+   existing imported content is untouched (imports are additive; deletion
+   policy is out of scope for P3).
+
+Validation (CRD markers): at least one of the three Ossie keys must be named
+in the ConfigMap; `instanceRef.name` required; `replace` immutable after
+creation (flip = delete + recreate, so a replace can never be toggled
+accidentally mid-flight).
+
+Testing: unit tests with the fake backend extended to serve `/api/model/import`
+(success + 409 envelope); CI kind smoke: apply an OntologyImport with a tiny
+sample Ossie ConfigMap against the fake backend, assert `Imported=True` and
+the hash recorded; conflict path asserted with a pre-seeded conflict response.
 
 ### Cross-cutting
 
