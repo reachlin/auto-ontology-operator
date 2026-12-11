@@ -5,7 +5,7 @@ metadata:
     app.kubernetes.io/name: auto-ontology-operator
   name: ontology-sample
 spec:
-  version: dev
+  version: v0.1.0
   credentials:
     secretRef:
       name: ontology-creds

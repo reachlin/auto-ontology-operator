@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Auto Ontology Operator</title>
+<style>
+  :root {
+    --blue-900: #1e3a8a;
+    --blue-700: #1d4ed8;
+    --blue-600: #2563eb;
+    --blue-100: #dbeafe;
+    --blue-50: #eff6ff;
+    --ink: #0f172a;
+    --ink-2: #475569;
+    --line: #e2e8f0;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1200px; height: 1600px; }
+  body {
+    background: #ffffff;
+    color: var(--ink);
+    font-family: -apple-system, "PingFang SC", "Segoe UI", "Helvetica Neue", sans-serif;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .hero {
+    background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 60%, #3b82f6 100%);
+    color: #fff;
+    padding: 48px 88px 40px;
+  }
+  .kicker {
+    font-size: 18px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase;
+    opacity: 0.85; margin-bottom: 26px;
+  }
+  .kicker .cn { letter-spacing: 0.32em; }
+  h1 { font-size: 72px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.05; }
+  .subtitle { font-size: 28px; margin-top: 16px; opacity: 0.95; font-weight: 500; }
+  .subtitle .cn { font-size: 24px; display: block; margin-top: 8px; opacity: 0.9; }
+  .pill-row { display: flex; gap: 12px; margin-top: 26px; }
+  .pill {
+    background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.35);
+    padding: 10px 22px; border-radius: 999px; font-size: 18px; font-weight: 600;
+  }
+
+  .section { padding: 34px 88px 0; }
+  .section-title {
+    font-size: 26px; font-weight: 700; color: var(--blue-700);
+    display: flex; align-items: baseline; gap: 16px;
+  }
+  .section-title .cn { font-size: 20px; color: var(--ink-2); font-weight: 500; }
+
+  .features { display: flex; gap: 18px; margin-top: 20px; }
+  .feature {
+    flex: 1; border: 1px solid var(--line); border-top: 6px solid var(--blue-600);
+    border-radius: 14px; padding: 20px 20px; background: #fbfdff;
+  }
+  .feature .cr { font-family: ui-monospace, Menlo, monospace; font-size: 17px; color: var(--blue-700); font-weight: 700; }
+  .feature h3 { font-size: 22px; margin-top: 8px; }
+  .feature h3 .cn { font-size: 17px; color: var(--ink-2); font-weight: 500; margin-left: 8px; }
+  .feature p { font-size: 16px; color: var(--ink-2); line-height: 1.5; margin-top: 10px; }
+
+  .flow {
+    margin-top: 32px; background: var(--blue-50); border: 1px solid var(--blue-100);
+    border-radius: 14px; padding: 20px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .step {
+    background: #fff; border: 1px solid var(--blue-100); border-radius: 10px;
+    padding: 10px 14px; text-align: center; min-width: 104px;
+  }
+  .step .en { font-family: ui-monospace, Menlo, monospace; font-size: 16px; font-weight: 700; color: var(--blue-700); }
+  .step .cn { font-size: 13px; color: var(--ink-2); margin-top: 4px; }
+  .arrow { color: var(--blue-600); font-size: 30px; font-weight: 700; }
+
+  .stats { display: flex; gap: 18px; margin-top: 24px; }
+  .stat {
+    flex: 1; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; text-align: center;
+  }
+  .stat .num { font-size: 36px; font-weight: 800; color: var(--blue-700); }
+  .stat .label { font-size: 17px; color: var(--ink-2); margin-top: 6px; }
+  .stat .label .cn { display: block; font-size: 14px; margin-top: 3px; }
+
+  .footer {
+    margin-top: auto; border-top: 1px solid var(--line); padding: 24px 88px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .footer .repo { font-family: ui-monospace, Menlo, monospace; font-size: 20px; font-weight: 700; color: var(--blue-700); }
+  .footer .meta { font-size: 15px; color: var(--ink-2); text-align: right; line-height: 1.5; }
+</style>
+</head>
+<body>
+  <div class="hero">
+    <div class="kicker">Kubernetes Native Ontology Platform · <span class="cn">云原生企业本体平台</span></div>
+    <h1>Auto Ontology<br>Operator</h1>
+    <div class="subtitle">
+      Deploy. Connect. Define.
+      <span class="cn">部署 · 连接 · 定义 —— 声明式管理企业本体的完整生命周期</span>
+    </div>
+    <div class="pill-row">
+      <div class="pill">Declarative · 声明式</div>
+      <div class="pill">Self-healing · 自愈</div>
+      <div class="pill">Open Source · 开源</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">One operator, three capabilities <span class="cn">一个 Operator，三大能力</span></div>
+    <div class="features">
+      <div class="feature">
+        <div class="cr">AutoOntology</div>
+        <h3>Deploy the stack <span class="cn">全栈部署</span></h3>
+        <p>One CR deploys Postgres, backend, ingestion, frontend and MCP via an embedded Helm chart. Declarative upgrades, drift repair, rollback by version pin.<br><br>一条 CR 部署完整技术栈（Postgres、后端、数据摄取、前端、MCP），内嵌 Helm Chart，声明式升级与回滚。</p>
+      </div>
+      <div class="feature">
+        <div class="cr">OntologyConnection</div>
+        <h3>Connect sources <span class="cn">数据源接入</span></h3>
+        <p>Declare a source database, the operator creates it in the backend, triggers catalog ingestion, and reports table/schema counts in status conditions.<br><br>声明式接入源数据库：自动创建连接、触发目录摄取，并在状态中呈现表与模式数量。</p>
+      </div>
+      <div class="feature">
+        <div class="cr">SemanticCompilation</div>
+        <h3>Build the ontology <span class="cn">本体构建</span></h3>
+        <p>Trigger semantic compilation on demand, mirror Running/Succeeded conditions, suspend without cancelling in-flight runs.<br><br>按需触发语义编译，运行与成功状态实时呈现，支持挂起而不中断进行中的任务。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">The reconcile loop <span class="cn">调和循环</span></div>
+    <div class="flow">
+      <div class="step"><div class="en">kubectl apply</div><div class="cn">提交声明</div></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="en">Operator</div><div class="cn">控制器</div></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="en">Helm SDK</div><div class="cn">图表安装</div></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="en">Full stack</div><div class="cn">全栈运行</div></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="en">Conditions</div><div class="cn">状态可见</div></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Proven in production flows <span class="cn">经过真实流程验证</span></div>
+    <div class="stats">
+      <div class="stat"><div class="num">3</div><div class="label">CRDs<span class="cn">资源类型</span></div></div>
+      <div class="stat"><div class="num">CI</div><div class="label">Green · build + kind e2e<span class="cn">持续集成全绿</span></div></div>
+      <div class="stat"><div class="num">2-arch</div><div class="label">amd64 + arm64 images<span class="cn">双架构镜像</span></div></div>
+      <div class="stat"><div class="num">Public</div><div class="label">ghcr.io/reachlin<span class="cn">公开镜像仓库</span></div></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="repo">github.com/reachlin/auto-ontology-operator</div>
+    <div class="meta">
+      Built for reachlin/auto-ontology · Apache-2.0<br>
+      面向 reachlin/auto-ontology 构建 · Apache-2.0 许可
+    </div>
+  </div>
+</body>
+</html>
