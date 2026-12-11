@@ -7,5 +7,4 @@ resources:
 - ontology_v1alpha1_ontologyimport.yaml
 - configmap-ossie-sample.yaml
 - secret-ontology-creds.yaml
-- ontology_v1alpha1_ontologyimport.yaml
 # +kubebuilder:scaffold:manifestskustomizesamples
