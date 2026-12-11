@@ -1,0 +1,23 @@
+# Example Ossie document ConfigMap for the OntologyImport sample. A real
+# workflow exports the three documents from dbt / Snowflake / an
+# auto-ontology instance and delivers them via kustomize or a GitOps agent.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ossie-sample-model
+data:
+  semantic_model.yaml: |
+    semantic_model:
+      name: sample
+      data_layer:
+        databases: []
+      semantic_layer:
+        terms: []
+  ontology.yaml: |
+    ontology:
+      name: sample
+      classes: []
+  mapping.yaml: |
+    mapping:
+      name: sample
+      relationships: []

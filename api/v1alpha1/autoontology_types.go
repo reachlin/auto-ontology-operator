@@ -21,6 +21,18 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
+// ObjectRef names an object, optionally in another namespace. Used by
+// instanceRef-style fields (the P4 addressing model).
+type ObjectRef struct {
+	// Name of the referenced object.
+	Name string `json:"name"`
+
+	// Namespace of the referenced object; empty = the referencing CR's
+	// namespace.
+	// +optional
+	Namespace string `json:"namespace,omitempty"`
+}
+
 // AutoOntologyImages overrides the images the embedded chart deploys.
 // Defaults come from the vendored chart (ghcr.io/reachlin images, tag from
 // spec.version).

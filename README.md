@@ -79,7 +79,7 @@ a question — answers come back with their SQL.
 | `AutoOntology` | the full stack (embedded helm chart, ghcr images), Deployed/Healthy conditions |
 | `OntologyConnection` | source DB lifecycle: upsert via API, ingest, Ingested condition with counts |
 | `SemanticCompilation` | compile runs: trigger, Running/Succeeded conditions, suspend switch |
-| `OntologyImport` *(planned)* | Ossie YAML import from ConfigMap with conflict surfacing |
+| `OntologyImport` | Ossie YAML import from a ConfigMap (the semantic model document), conflict surfacing, change detection via hash |
 
 Design details: [PLAN.md](PLAN.md) · Release notes: [releases](https://github.com/reachlin/auto-ontology-operator/releases)
 

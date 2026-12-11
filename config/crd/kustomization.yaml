@@ -5,6 +5,7 @@ resources:
 - bases/ontology.the42.dev_ontologyconnections.yaml
 - bases/ontology.the42.dev_semanticcompilations.yaml
 - bases/ontology.the42.dev_autoontologies.yaml
+- bases/ontology.the42.dev_ontologyimports.yaml
 # +kubebuilder:scaffold:crdkustomizeresource
 
 patches:

@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strings"
@@ -105,6 +106,85 @@ type CompilationStatus struct {
 	Running       bool   `json:"running"`
 	LastSuccessAt string `json:"last_success_at"`
 	LastFailureAt string `json:"last_failure_at"`
+}
+
+// ImportConflict mirrors one entry of the backend's typed 409 conflict
+// envelope (POST /api/model/import).
+type ImportConflict struct {
+	Kind        string   `json:"kind"`
+	ExistingIds []string `json:"existing_ids"`
+	EntityType  string   `json:"entity_type"`
+	ProposedId  string   `json:"proposed_id"`
+	Path        []string `json:"path"`
+}
+
+// ImportConflictError carries the backend's 409 detail; the operator
+// surfaces it, never auto-resolves it.
+type ImportConflictError struct {
+	Conflicts  []ImportConflict
+	Resolution string
+}
+
+func (e *ImportConflictError) Error() string {
+	return fmt.Sprintf("model import conflict: %d conflict(s) — %s", len(e.Conflicts), e.Resolution)
+}
+
+// ImportModel uploads one Ossie YAML document (the semantic model document
+// with its datasets) to the backend. replace selects the backend's replace
+// semantics (the backend defaults to true, so the flag is always sent
+// explicitly).
+func (c *Client) ImportModel(data []byte, replace bool) error {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("file", "ossie-model.yaml")
+	if err != nil {
+		return fmt.Errorf("build multipart: %w", err)
+	}
+	if _, err := part.Write(data); err != nil {
+		return fmt.Errorf("write multipart: %w", err)
+	}
+	if err := writer.Close(); err != nil {
+		return fmt.Errorf("close multipart: %w", err)
+	}
+
+	url := fmt.Sprintf("%s/api/model/import?replace=%t&embed=true", c.BaseURL, replace)
+	req, err := http.NewRequest(http.MethodPost, url, &body)
+	if err != nil {
+		return fmt.Errorf("build request: %w", err)
+	}
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
+
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return fmt.Errorf("call backend: %w", err)
+	}
+	defer resp.Body.Close()
+	respData, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return fmt.Errorf("read response: %w", err)
+	}
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return nil
+	}
+	if resp.StatusCode == http.StatusConflict {
+		var envelope struct {
+			Detail struct {
+				Code       string           `json:"code"`
+				Conflicts  []ImportConflict `json:"conflicts"`
+				Resolution string           `json:"resolution"`
+			} `json:"detail"`
+		}
+		if err := json.Unmarshal(respData, &envelope); err == nil && len(envelope.Detail.Conflicts) > 0 {
+			return &ImportConflictError{
+				Conflicts:  envelope.Detail.Conflicts,
+				Resolution: envelope.Detail.Resolution,
+			}
+		}
+	}
+	return &APIError{Method: http.MethodPost, Path: "/api/model/import", Status: resp.StatusCode, Body: string(respData)}
 }
 
 // ListConnections returns every configured connection (credential-free).

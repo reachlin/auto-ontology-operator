@@ -36,4 +36,13 @@ resources:
   kind: AutoOntology
   path: github.com/reachlin/auto-ontology-operator/api/v1alpha1
   version: v1alpha1
+- api:
+    crdVersion: v1
+    namespaced: true
+  controller: true
+  domain: ontology.the42.dev
+  group: ontology
+  kind: OntologyImport
+  path: github.com/reachlin/auto-ontology-operator/api/v1alpha1
+  version: v1alpha1
 version: "3"

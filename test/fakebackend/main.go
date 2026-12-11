@@ -131,6 +131,11 @@ func (s *server) route(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/api/tables/"):
 		write(w, http.StatusOK, map[string]any{"count": 51, "data": nil})
 
+	case r.Method == http.MethodPost && path == "/api/model/import":
+		// The operator sends one Ossie YAML document as multipart; the fake
+		// accepts any body and reports success.
+		write(w, http.StatusOK, map[string]any{"data": nil})
+
 	case r.Method == http.MethodGet && path == "/health":
 		write(w, http.StatusOK, map[string]any{"status": "ok"})
 

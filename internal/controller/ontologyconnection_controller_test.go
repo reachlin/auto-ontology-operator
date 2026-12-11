@@ -53,6 +53,8 @@ type fakeBackend struct {
 	triggerCalls   int
 	statusCalls    int
 	databasesCalls int
+	importCalls    int
+	importConflict bool // when set, /api/model/import answers the typed 409 envelope
 }
 
 func newFakeBackend() (*fakeBackend, *httptest.Server) {
@@ -76,6 +78,27 @@ func newFakeBackend() (*fakeBackend, *httptest.Server) {
 			fb.deleteCalls = append(fb.deleteCalls, name)
 			delete(fb.connections, name)
 			writeJSON(w, http.StatusOK, map[string]any{"data": nil})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/model/import":
+			fb.importCalls++
+			if fb.importConflict {
+				writeJSON(w, http.StatusConflict, map[string]any{
+					"detail": map[string]any{
+						"code": "model_import_conflict",
+						"conflicts": []map[string]any{
+							{
+								"kind":         "natural_name_conflict",
+								"existing_ids": []string{"term-1"},
+								"entity_type":  "term",
+								"proposed_id":  "term-1-new",
+								"path":         []string{"semantic_layer", "terms", "0"},
+							},
+						},
+						"resolution": "Rename the incoming term or reuse the existing id",
+					},
+				})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/connections":
 			data := []map[string]any{}
 			for name := range fb.connections {

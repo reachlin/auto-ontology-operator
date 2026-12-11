@@ -4,5 +4,8 @@ resources:
 - ontology_v1alpha1_semanticcompilation.yaml
 - secret-connection-string.yaml
 - ontology_v1alpha1_autoontology.yaml
+- ontology_v1alpha1_ontologyimport.yaml
+- configmap-ossie-sample.yaml
 - secret-ontology-creds.yaml
+- ontology_v1alpha1_ontologyimport.yaml
 # +kubebuilder:scaffold:manifestskustomizesamples

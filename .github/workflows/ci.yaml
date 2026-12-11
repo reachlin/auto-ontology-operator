@@ -89,6 +89,17 @@ jobs:
           done
           test "$status" = "True"
 
+      - name: Wait for Imported condition
+        run: |
+          for i in $(seq 1 24); do
+            status=$(kubectl get ontologyimport ossie-sample \
+              -o jsonpath='{.status.conditions[?(@.type=="Imported")].status}' 2>/dev/null || true)
+            [ "$status" = "True" ] && break
+            sleep 5
+          done
+          kubectl get ontologyimport ossie-sample -o wide
+          test "$status" = "True"
+
       - name: Logs on failure
         if: failure()
         run: |

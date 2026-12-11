@@ -1,0 +1,13 @@
+apiVersion: ontology.the42.dev/v1alpha1
+kind: OntologyImport
+metadata:
+  labels:
+    app.kubernetes.io/name: auto-ontology-operator
+  name: ossie-sample
+spec:
+  source:
+    configMapRef:
+      name: ossie-sample-model
+  target:
+    name: ontology-sample
+  replace: false

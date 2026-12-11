@@ -70,6 +70,7 @@ rules:
   resources:
   - autoontologies
   - ontologyconnections
+  - ontologyimports
   - semanticcompilations
   verbs:
   - create
@@ -84,6 +85,7 @@ rules:
   resources:
   - autoontologies/finalizers
   - ontologyconnections/finalizers
+  - ontologyimports/finalizers
   - semanticcompilations/finalizers
   verbs:
   - update
@@ -92,6 +94,7 @@ rules:
   resources:
   - autoontologies/status
   - ontologyconnections/status
+  - ontologyimports/status
   - semanticcompilations/status
   verbs:
   - get
