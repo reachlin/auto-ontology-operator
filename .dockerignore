@@ -12,3 +12,9 @@
 # Re-include Go module files
 !go.mod
 !go.sum
+
+# The embedded helm chart ships inside the binary (go:embed) — its files
+# must reach the build context.
+!internal/helm/
+!internal/helm/auto-ontology/
+!internal/helm/auto-ontology/**
