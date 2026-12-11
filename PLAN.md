@@ -94,9 +94,7 @@ images (`kind load docker-image` avoids both Docker Hub *and* NGC) → operator 
   [cert-manager](https://github.com/cert-manager/cert-manager),
   [mongodb-kubernetes-operator](https://github.com/mongodb/mongodb-kubernetes-operator)
 
-## Phase 2 — detailed design (2026-12-10)
-
-### `AutoOntology` CR (full-stack deployment)
+## Phase 2 — detailed design (2026-12-10)### `AutoOntology` CR (full-stack deployment)
 
 Declares the whole stack: `spec.version` pins the fork release (chart + image
 defaults), `spec.image` overrides per environment (defaults to our fork images
@@ -187,6 +185,34 @@ Companion track (backend-native, backlogged as fork issue
 re-imports on hash change, serving non-k8s deployments. Same import+conflict
 core as this CR, different delivery. Whether to propose it upstream to NVIDIA
 is an open call — dogfood it in the fork first.
+
+### `spec.postgres.external` — bring-your-own Postgres (P4.5)
+
+Real production teams bring an existing managed Postgres; the vendored chart
+today always deploys its own (no `enabled` flag on postgres.yaml and
+`POSTGRES_HOST` hardcoded). Design:
+
+```yaml
+spec:
+  postgres:
+    external:                    # omit -> bundled postgres, unchanged behavior
+      host: my-pg.rds.amazonaws.com
+      port: 5432                 # optional, default 5432
+      database: auto_ontology    # must pre-exist
+      sslMode: require           # optional
+      credentialsSecretRef: {name: ext-pg-creds}   # keys: user, password
+```
+
+Changes: (1) chart patch — `postgres.enabled` conditional + `postgresHost`
+value (backlogged as fork issue); (2) operator mapping — external set ->
+enabled=false + host/port/db/credentials into values; (3) **preflight
+condition** — check pgvector + halfvec extensions on the external DB and
+surface `ExtensionMissing` with a clear message (RDS/CloudSQL support pgvector
+but it is opt-in per instance). Production notes: migrations run automatically
+against the external host; the database must pre-exist (the operator checks
+connectivity, never provisions); one server can host many instances via
+database names; `sslMode` needs a fork-backend investigation (no sslmode
+plumbing found in the backend's Postgres config yet).
 
 ### Cross-cutting
 
